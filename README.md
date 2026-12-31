@@ -5,8 +5,8 @@
 **Author:** T. Sato, MyAuberge K.K.
 **Date:** 27 August 2026; revised 14 October 2026 (aligned to WISE `-03`; disclosure control;
 suspension), 19 November 2026 (relationship to OAuth, RAR and Transactional Access Tokens),
-21 November 2026 (aligned to WISE `-04`) and 28 November 2026 (externally ordered changes) —
-see Document History
+21 November 2026 (aligned to WISE `-04`), 28 November 2026 (externally ordered changes) and
+31 December 2026 (subject model; Transmitter and Receiver roles) — see Document History
 **Status:** Initial review draft — not yet submitted, prepared for discussion
 
 **Base URI:** `https://schemas.openid.net/secevent/mandate/event-type/` *(placeholder — open to
@@ -93,8 +93,8 @@ WISE-specific extension.
 This profile is designed to be deployed alongside WISE, not to modify it. Specifically, it
 inherits the following from WISE and the core SSF Framework rather than redefining them:
 
-- The `uri`/`wimse://` workload subject identifier format (§3), used here for the `workload`
-  member of this profile's Complex Subject.
+- The `uri`/`wimse://` workload subject identifier format (§3), used here as `sub_id` in every
+  event of this profile.
 - The Common Claims pattern (§2), matching WISE `-04`: `event_timestamp` as a common
   *mandatory* claim; `reason_admin`, `reason_user`, and `initiating_entity` as common optional
   claims with the localizable-object structure WISE inherits from CAEP; and `effective_at` as a
@@ -120,8 +120,8 @@ any one grant. Deployments SHOULD NOT use either profile's events to stand in fo
 (§4.7, §4.8): the first pair pauses a workload, the second one grant of authority.
 
 What this profile adds, that WISE does not cover: mandate — as opposed to credential — lifecycle
-events, and a `principal` Complex Subject member representing the human or organization the
-mandate traces back to, which WISE's workload-only subject has no equivalent for. A deployment
+events, and an additional `principal` Subject Member (§3) representing the human or organization
+the mandate traces back to, which WISE's workload-only subject has no equivalent for. A deployment
 running both profiles is expected to correlate a `mandate-executed` event here with the WISE
 credential events describing the workload presenting that credential, via `mandate_id` and/or the
 issued credential's own identifier — this profile does not define that correlation mechanism
@@ -135,6 +135,10 @@ This section grounds the term precisely rather than leaving it to inference.
 **Mission / Goal / Intent** — what a workload is trying to accomplish. A Mission describes *what
 the workload is doing* — it says nothing about whether the workload is *allowed* to do it. Two
 workloads can share an identical goal while holding completely different authority to pursue it.
+The word is not used uniformly: AAuth [AAUTH] defines a *mission* as a scoped authorization
+context that a person approves. Where an approved mission, or any similarly named object, bounds
+what the workload may do, the approval is a mandate in the sense used here, and its lifecycle can
+be signaled with MLE. The test is what the object does, not what it is called.
 
 **Mandate** — the authorization to act, independent of the task itself. A mandate binds a
 workload's authorization to a specific, governed scope, under a named human or organizational
@@ -154,6 +158,12 @@ retroactively invalidate a credential already issued from it — see the Notes u
 of authority from a principal to a workload, distinct from the workload's mission (what it is
 trying to accomplish) and from any credential issued under it (the per-transaction artifact
 proving that authority at the point of use).*
+
+**Grant** — used by OAuth and by some agent-authority work for the same thing: authority given by
+one party to another. In this profile *mandate* means any such standing grant held by a workload,
+at any depth of a delegation chain. A mandate given directly by the principal is a *root*
+mandate; one delegated from another mandate is a *child* mandate. Some specifications reserve
+"mandate" for the root grant and call the rest "grants"; their grants are child mandates here.
 
 ### 1.4. Relationship to Other Specifications
 
@@ -212,8 +222,8 @@ token, that grant is a child mandate and is announced with `mandate-granted`
 (`mandate_type: child`).
 
 **Revocation and status mechanisms.** OAuth Token Revocation [RFC7009] lets a client ask the AS
-to invalidate a token and, where applicable, its grant; proposals for agent-level cascade
-revocation [CHEN-REVOCATION] and for revocation closure [WATTS-CLOSURE] extend that request side.
+to invalidate a token and, where applicable, its grant; a proposal for agent-level
+cascade revocation [CHEN-REVOCATION] extends that request side.
 Token Status List [STATUS-LIST] lets a relying party *pull* the status of a token, including a
 `SUSPENDED` state. MLE is complementary to all of them: it does not request a revocation and
 does not replace a status check. It pushes the fact that a mandate's state changed to parties
@@ -244,6 +254,25 @@ differently across these efforts: an AP2 Intent Mandate records what the user wa
 "what" of §1.3) as well as the bounds within which the agent may act unattended (the "may"); it
 is the latter that MLE events concern.
 
+**Evidence and verdict formats.** MLE reports what an issuing authority did to a mandate. Whether
+a particular action stayed within a mandate is a separate question, answered afterwards from
+evidence. The Agentic Mandate Evidence Protocol defines one such check, and a strawman SSF profile
+for its results [AMEP-EVENTS] proposes an `action-outside-authority` event, sent by a verifier.
+The two meet at `mandate-violation-detected` (§4.9): MLE supplies the time at which authority
+ended, and a verdict can show that an action came after it. MLE does not depend on any evidence
+format; `evidence_ref` (§4.9) lets an event point to one. How the two events should divide the
+work is an open question (§8).
+
+**Account recovery events.** A proposal for RISC [RECOVERY-EVENTS] signals the outcome of an
+account recovery: granted, completed, reversed or contested. Recovery matters to mandates because
+whoever controls a principal's account can grant them, and a mandate granted by an attacker
+outlives the attacker's access to the account. An issuing authority that receives recovery events
+about a principal is expected to decide what they mean for that principal's mandates and to signal
+the result with MLE. For example, it can suspend mandates (`pending_review`) while a recovery is
+contested, and revoke those granted between a recovery's completion and its reversal. The issuing
+authority is a Receiver of the first event and the Transmitter of the second; it does not relay
+the recovery event itself.
+
 **Emergency orders from public authorities.** Legislation has been proposed that would let a
 public authority order the operator of an AI system to throttle, restrict, suspend or shut it
 down. The proposed U.S. AI Kill Switch Act [HR9917], for example, would require a covered entity
@@ -261,6 +290,29 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as
 described in BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all capitals, as
 shown here.
+
+### 1.6. Transmitters and Receivers
+
+**Transmitter.** The Transmitter is the *issuing authority*: the party that issued the mandate and
+can change it, or a service acting for it. It is not necessarily the party that built, runs or
+hosts the agent. Typical issuing authorities are an OAuth authorization server, a consent or
+delegation service, or an agent platform that issues mandates itself. Where a mandate is delegated
+across organizations, each issuing authority transmits events only for the mandates it issued.
+
+**Receiver.** A Receiver is a party that relies on the mandate: one that accepts actions, proposals
+or credentials presented under it (§4.11.1, `relying`), or a system inside the issuing trust domain
+that needs to track it (`internal`).
+
+| Scenario | Transmitter | Receiver |
+|---|---|---|
+| A buyer's procurement agent negotiates in a supplier's system (§1) | The buyer's mandate authority | The supplier's contract system |
+| A consumer's shopping agent orders from a merchant | The service where the consumer granted the mandate | The merchant, and its payment provider |
+| An agent delegates to a sub-agent at another company | Each company's authority, for the mandates it issued | The other company, and any service either agent uses |
+
+A Receiver MUST NOT apply an event to a mandate unless the event comes from a Transmitter the
+Receiver has configured as authoritative for that mandate. A party that is not the issuing
+authority, such as a verifier or a relying party that observes misuse, reports to the issuing
+authority, which decides whether to change the mandate.
 
 ---
 
@@ -349,82 +401,73 @@ SET `txn` claim.
 
 ---
 
-## 3. Subject: `sub_id` and Complex Subjects
+## 3. Subjects: `sub_id` and `principal`
 
 Per the core SSF Framework spec (§3.1.2), new event types MUST use the top-level `sub_id` claim —
 not the legacy nested `subject` field inside `events` that older CAEP/RISC events use. All events
 below follow this.
 
-Several events here involve more than one party — the principal delegating authority and the
-workload receiving it. SSF's **Complex Subject** mechanism (§3.3) is the native way to express
-this: one `sub_id` object with named members. The standard member names (`user`, `device`,
-`session`, `application`, `tenant`, `org_unit`, `group`) don't quite fit an agent's
-delegated-authority relationship, so this profile defines two custom members, which SSF §3.3
-explicitly permits:
+A mandate involves two parties: the workload that holds it, and the principal who granted it. They
+are two different Subject Principals, and SSF requires that all members of one Complex Subject
+describe the same one (§3.3.1). This profile therefore names them separately:
 
-- **`principal`** — the human or organizational entity granting or holding ultimate
-  accountability for the mandate. Any Subject Identifier format [RFC9493] MAY be used. A
-  Receiver-scoped (pairwise) `opaque` identifier is RECOMMENDED whenever the Receiver does not
-  need to resolve the principal to a real-world identity (§6); `email` and `iss_sub` are for
-  Receivers that do.
-- **`workload`** — the workload (agent) receiving or holding the mandate. Uses WISE's own
-  `uri`/`wimse://` subject identifier format where applicable, for consistency with WISE where
-  both profiles are deployed together.
+- **`sub_id`** — REQUIRED. The workload (agent) requesting or holding the mandate. A Simple Subject
+  using WISE's `uri` subject identifier format (for example `wimse://` or `spiffe://`), so that MLE
+  and WISE events about the same workload carry the same subject.
+- **`principal`** — an additional Subject Member, as SSF §3.1.3 allows an event type to define. It
+  identifies the human or organization that granted the mandate or is ultimately accountable for
+  it. It is a member of the event payload, not of `sub_id`. It is REQUIRED in `mandate-requested`,
+  `mandate-denied` and `mandate-granted`, and OPTIONAL in every other event. Its value is a Subject
+  Identifier in any format of [RFC9493]. A Receiver-scoped (pairwise) `opaque` identifier is
+  RECOMMENDED whenever the Receiver does not need to resolve the principal to a real-world identity
+  (§6); `email` and `iss_sub` are for Receivers that do.
 
 ```json
 "sub_id": {
-  "format": "complex",
-  "principal": {
-    "format": "email",
-    "email": "procurement-lead@example.com"
-  },
-  "workload": {
-    "format": "uri",
-    "uri": "wimse://trust.example.com/workload/procurement-negotiator"
+  "format": "uri",
+  "uri": "wimse://trust.example.com/workload/procurement-negotiator"
+},
+"events": {
+  "https://schemas.openid.net/secevent/mandate/event-type/mandate-granted": {
+    "principal": {
+      "format": "email",
+      "email": "procurement-lead@example.com"
+    }
   }
 }
 ```
 
-The same subject as it would be sent to a Receiver that needs to correlate events about the
+The same principal as it would be sent to a Receiver that needs to correlate events about the
 principal but not identify them:
 
 ```json
-"sub_id": {
-  "format": "complex",
-  "principal": {
-    "format": "opaque",
-    "id": "pw-7f3c9a1e-vendor-partner"
-  },
-  "workload": {
-    "format": "uri",
-    "uri": "wimse://trust.example.com/workload/procurement-negotiator"
-  }
+"principal": {
+  "format": "opaque",
+  "id": "pw-7f3c9a1e-vendor-partner"
 }
 ```
 
-**Complex Subject conformance:** SSF core permits Complex Subjects, but a profile that stays
-silent on Receiver support can end up with a real interoperability gap — a Transmitter that
-identifies subjects this way has no assurance a conforming Receiver will accept the event. This
-profile writes the requirement explicitly rather than leaving it to core-spec silence:
+(Both examples omit the event's other members.)
 
-- Receivers implementing `mandate-requested`, `mandate-denied`, or `mandate-granted` MUST be
-  prepared to accept a Complex Subject. Receivers implementing only the Simple-Subject events
-  (`mandate-rotated`, `mandate-revoked`, `mandate-suspended`, `mandate-resumed`,
-  `mandate-violation-detected`, `mandate-executed`) are not required to.
-- Such Receivers MUST NOT reject an event solely because its Subject Member is a Complex Subject,
-  or because it carries a Subject Member name they do not recognize, and MUST be able to extract
-  the `principal` member (this profile's anchor member, playing the role CAEP's `user` plays).
-- Receivers MUST treat Subject Members absent from a Complex Subject as wildcards, per SSF §3.3.1
-  — an absent `workload` member means "any workload," not "no workload."
-- Such Receivers MUST accept the `principal` member in at least the `email`, `iss_sub`, and
-  `opaque` formats. (Earlier drafts assumed `email` only. Mandate formats commonly identify the
-  principal by an internal identifier that is not an email address, and the pairwise identifiers
-  recommended in §6 are `opaque` by nature.) An `opaque` principal is meaningful only within the
-  stream it was issued for; Receivers MUST NOT assume it matches identifiers in other streams.
+**What the event is about.** In every MLE event, `sub_id` alone identifies the Subject Principal:
+the workload. It is the subject because it is what a Receiver adds to its stream. The mandate is
+what changed. Events that replace, revoke, suspend or resume a mandate, or report its violation,
+always name it in the event payload, with `mandate_id` or `previous_mandate_id`. A workload can
+hold many mandates, so a Receiver MUST apply an event to the mandate it names, and to that
+mandate's descendants where the event is a cascade, and MUST NOT apply it to the workload's other
+mandates.
 
-Events that concern only the workload side of an already-established mandate (e.g.
-`mandate-rotated`, `mandate-revoked`, `mandate-suspended`) may use a Simple Subject (just the `workload` identifier)
-instead, consistent with how WISE's own Credential Lifecycle events are scoped.
+**Receiver processing:**
+
+- Receivers MUST accept `principal` in at least the `email`, `iss_sub`, and `opaque` formats. An
+  `opaque` principal is meaningful only within the stream it was issued for; Receivers MUST NOT
+  assume it matches identifiers in other streams.
+- `principal` describes who stands behind the mandate. It neither identifies the event's subject
+  nor narrows which mandate is affected. A Receiver that cannot process `principal`, or cannot
+  match it to an entity it knows, MUST still apply a tightening event (§5.9) to the mandate it
+  names.
+- `principal` here identifies an entity. It is unrelated to the `principal` string of CAEP's
+  `risk-level-change`, which names the kind of entity whose risk changed.
 
 ---
 
@@ -446,6 +489,7 @@ separately via `mandate-granted` or `mandate-denied`.
 
 **Attributes:**
 
+- **`principal`** — REQUIRED. The principal the mandate was requested from (§3).
 - **`mandate_type`** — REQUIRED. `root` or `child` (requested as a delegation from an existing
   parent mandate).
 - **`parent_mandate_id`** — OPTIONAL. If `mandate_type` is `child`, the parent mandate being
@@ -461,13 +505,10 @@ separately via `mandate-granted` or `mandate-denied`.
   "jti": "evt-098",
   "iat": 1700000000,
   "aud": "https://pdp.trust.example.com/mle",
-  "sub_id": {
-    "format": "complex",
-    "principal": { "format": "email", "email": "procurement-lead@example.com" },
-    "workload": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" }
-  },
+  "sub_id": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" },
   "events": {
     "https://schemas.openid.net/secevent/mandate/event-type/mandate-requested": {
+      "principal": { "format": "email", "email": "procurement-lead@example.com" },
       "mandate_type": "root",
       "scope_digest": "sha-256:mVq2wGZ7k1tYc0x9Ld4hPj8sRb6NfAe3Uo5iKyTnHw0",
       "scope_summary": "Negotiate vendor contracts up to $50,000, Q3 procurement cycle",
@@ -486,6 +527,7 @@ closing the create/reject pair.
 
 **Attributes:**
 
+- **`principal`** — REQUIRED. The principal the mandate was requested from (§3).
 - **`reason`** — OPTIONAL. Why the request was denied (e.g. `insufficient_authority`,
   `policy_denied`, `duplicate_request`).
 - **`reason_admin`** — OPTIONAL, as defined in Common Optional Claims (§2.2).
@@ -496,13 +538,10 @@ closing the create/reject pair.
   "jti": "evt-099",
   "iat": 1700000000,
   "aud": "https://pdp.trust.example.com/mle",
-  "sub_id": {
-    "format": "complex",
-    "principal": { "format": "email", "email": "procurement-lead@example.com" },
-    "workload": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" }
-  },
+  "sub_id": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" },
   "events": {
     "https://schemas.openid.net/secevent/mandate/event-type/mandate-denied": {
+      "principal": { "format": "email", "email": "procurement-lead@example.com" },
       "reason": "policy_denied",
       "reason_admin": { "en": "Requested scope exceeds delegation policy for this role" },
       "event_timestamp": 1700000000
@@ -519,6 +558,7 @@ Signals that a new mandate was issued to a workload by a principal.
 
 **Attributes:**
 
+- **`principal`** — REQUIRED. The principal who granted the mandate (§3).
 - **`mandate_type`** — REQUIRED. `root` or `child`.
 - **`mandate_id`** — OPTIONAL. Identifier for the mandate (e.g. a JWT `jti` value).
 - **`parent_mandate_id`** — OPTIONAL. Identifier of the parent mandate, if `mandate_type` is
@@ -538,13 +578,10 @@ Signals that a new mandate was issued to a workload by a principal.
   "jti": "evt-100",
   "iat": 1700000000,
   "aud": "https://pdp.trust.example.com/mle",
-  "sub_id": {
-    "format": "complex",
-    "principal": { "format": "email", "email": "procurement-lead@example.com" },
-    "workload": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" }
-  },
+  "sub_id": { "format": "uri", "uri": "wimse://trust.example.com/workload/procurement-negotiator" },
   "events": {
     "https://schemas.openid.net/secevent/mandate/event-type/mandate-granted": {
+      "principal": { "format": "email", "email": "procurement-lead@example.com" },
       "mandate_type": "root",
       "mandate_id": "mandate-2026-q3-0091",
       "scope_ref": "https://authority.example.com/mandates/mandate-2026-q3-0091",
@@ -622,7 +659,7 @@ never has to reason about a mandate whose meaning shifted under the same identif
 
 **Attributes:**
 
-- **`previous_mandate_id`** — OPTIONAL.
+- **`previous_mandate_id`** — REQUIRED. The mandate being replaced.
 - **`new_mandate_id`** — OPTIONAL.
 - **`change_class`** — REQUIRED. How the successor's scope relates to the previous mandate's:
   - `renewal` — same scope, new validity period or new identifier only.
@@ -695,7 +732,7 @@ workload's underlying credential remains valid.
 
 **Attributes:**
 
-- **`mandate_id`** — OPTIONAL.
+- **`mandate_id`** — REQUIRED. The mandate this event concerns (§3).
 - **`revocation_type`** — REQUIRED. `direct` or `cascade`.
 - **`cascade_root_mandate_id`** — REQUIRED when `revocation_type` is `cascade`. The `mandate_id`
   of the directly-revoked ancestor mandate.
@@ -785,7 +822,7 @@ issuing authority can end it.
 
 **Attributes:**
 
-- **`mandate_id`** — OPTIONAL.
+- **`mandate_id`** — REQUIRED. The mandate this event concerns (§3).
 - **`suspension_id`** — REQUIRED. An identifier for this suspension, assigned by the issuing
   authority, unique per suspended mandate, and the same in every SET about this suspension sent
   to any Receiver. (A SET's `jti` cannot serve: it differs per Receiver.) It is a protocol
@@ -875,7 +912,7 @@ not extend the mandate's validity. It is the counterpart of WISE's `workload-ena
 
 **Attributes:**
 
-- **`mandate_id`** — OPTIONAL.
+- **`mandate_id`** — REQUIRED. The mandate this event concerns (§3).
 - **`suspension_id`** — REQUIRED. The suspension being lifted.
 - **`suspension_type`** — REQUIRED. `direct` or `cascade`, matching the suspension being lifted.
 - **`cascade_root_mandate_id`** — REQUIRED when `suspension_type` is `cascade`.
@@ -933,7 +970,7 @@ accompany `mandate-revoked` but does not require one.
 
 **Attributes:**
 
-- **`mandate_id`** — OPTIONAL.
+- **`mandate_id`** — REQUIRED. The mandate this event concerns (§3).
 - **`violation_type`** — OPTIONAL. One of:
   - `scope_exceeded` — an action beyond the mandate's scope.
   - `narrowing_violation` — a child mandate claiming authority broader than its parent.
@@ -941,6 +978,11 @@ accompany `mandate-revoked` but does not require one.
     had been revoked, suspended or narrowed, or had expired, at the time of the action. Continued
     use after a mandate was stopped, for whatever reason, is the clearest evidence that a stop is
     not taking effect, and matters most when the stop carried out an order (§4.12).
+- **`evidence_ref`** — OPTIONAL. A reference to evidence for the violation, so that a Receiver can
+  check it instead of relying on the Transmitter's word. A JSON object with `type` (a URI
+  identifying the evidence format), `uri` (where to obtain it) and `digest` (a digest of the
+  referenced content). The event never carries the evidence itself. The shape follows the
+  proposal for WISE [WISE-62]. Subject to the same disclosure rules as `scope_ref` (§4.11.3).
 - **`reason_admin`** — OPTIONAL, as defined in Common Optional Claims (§2.2).
 
 ```json
@@ -968,6 +1010,9 @@ accompany `mandate-revoked` but does not require one.
 - `ended_mandate_use` is often observed first by a Receiver, which sees the attempted action,
   rather than by the issuing authority. SSF streams flow from Transmitter to Receiver; how a
   Receiver reports such an observation back is outside this profile (§8).
+- This event is the issuing authority's own finding. A verdict from an independent verifier can
+  prompt it and can be cited in `evidence_ref`, but the verifier is not the issuing authority
+  and does not send this event (§1.6).
 
 ### 4.10. Summary: CRUD mapping
 
@@ -1238,7 +1283,7 @@ verification, human authorization where applicable) that would need to be combin
 ### 5.7. Known Gaps
 
 - Scope narrowing (§5.2) is asserted by lineage, not verified by this profile.
-- This profile does not address how a `principal` named in a Complex Subject came to hold the
+- This profile does not address how the `principal` named in an event came to hold the
   authority it's exercising when granting a mandate (e.g. that a named employee actually has
   procurement authority within their organization) — that root-of-authority question is out of
   scope and assumed established elsewhere.
@@ -1307,13 +1352,12 @@ This is evidence that a change was signaled and received, not that it was enforc
 acknowledgement shows that a Receiver received a suspension, not that it stopped accepting the
 mandate. `mandate-violation-detected` with `violation_type: ended_mandate_use` (§4.9) reports the
 contrary case where it is observed. Showing that authority actually ended across a delegation
-graph is the subject of revocation-closure work [WATTS-CLOSURE], which this profile does not
-define.
+graph needs evidence from the parties concerned, which this profile does not define.
 
 ## 6. Privacy Considerations
 
-Unlike WISE's workload-only subject, this profile's Complex Subject explicitly carries a human
-identity (`principal`), which raises privacy considerations WISE does not need to address.
+Unlike WISE's workload-only subject, this profile's `principal` Subject Member explicitly carries
+a human identity, which raises privacy considerations WISE does not need to address.
 
 **This profile does not assert:**
 - the identity of a human or organization beyond what's explicitly named in the `principal`
@@ -1430,8 +1474,17 @@ draft-ietf-oauth-status-list (work in progress),
 [CHEN-REVOCATION] Chen, M. and L. Su, "OAuth 2.0 Agent Authorization Explicit Revocation",
 draft-chen-oauth-agent-revocation (work in progress).
 
-[WATTS-CLOSURE] Watts, "Revocation Closure and Authority Epochs for Agent Delegation",
-draft-watts-oauth-agent-revocation-closure (work in progress).
+[AAUTH] Hardt, D., "AAuth Protocol", draft-hardt-oauth-aauth-protocol-11 (work in progress),
+September 2026, <https://datatracker.ietf.org/doc/draft-hardt-oauth-aauth-protocol/>.
+
+[AMEP-EVENTS] Titus Selvaraj, S., "SSF profile for AMEP events: strawman, draft 0", 29 December
+2026, <https://github.com/stafordtituss/amep/pull/304>.
+
+[RECOVERY-EVENTS] Enudeme, U., "OpenID Recovery Events", individual draft 01, 8 December 2026,
+<https://trustaige.github.io/openid-recovery-events/>.
+
+[WISE-62] Sato, T., OpenID WISE Profile issue 62 (proposal for `evidence_ref`),
+<https://github.com/openid/ssf-wise-profile/issues/62>.
 
 [YOSSIF-MANDATE] Yossif, M. K., "Problem Statement: Verifiable Human Mandates for Autonomous
 Agent Actions", draft-yossif-agent-mandate-problem (work in progress).
@@ -1455,6 +1508,19 @@ System Environment (WIMSE) Architecture", 2026,
 
 ## 8. Open Questions for the Working Group
 
+- **One violation event or two** — `mandate-violation-detected` (§4.9) and the
+  `action-outside-authority` event of [AMEP-EVENTS] overlap: both can say that an action followed
+  the end of its authority. Candidate splits: (a) keep one event, defined here, for both the
+  issuing authority and an independent verifier, with the evidence format named in `evidence_ref`;
+  (b) keep this event for the issuing authority's finding and leave verifiers' verdicts to
+  [AMEP-EVENTS]; (c) remove this event, so MLE carries lifecycle changes only. The text currently
+  follows (b).
+- **Digest encoding** — `scope_digest` (§4.11.3) uses base64url, while the published AMEP example
+  of `evidence_ref` uses hexadecimal under the same `sha-256:` prefix. MLE, WISE and AMEP should
+  agree on one encoding.
+- **Location of `principal`** — SSF §3.1.3 lets an event type define additional Subject Members but
+  does not say whether they belong in the event payload or at the top level of the SET. This
+  profile and [AMEP-EVENTS] both use the event payload. Should SSF say so?
 - **Suspension status endpoint** — §4.8 requires a Receiver to confirm status before resuming
   after a reported compromise, and suggests the `scope_ref` endpoint report suspensions. Should
   this profile define that status response, leave it to the mandate format, or point to an
@@ -1508,6 +1574,25 @@ System Environment (WIMSE) Architecture", 2026,
   be required to state it?
 
 ## Document History
+
+**31 December 2026 — subject model, roles, neighboring proposals**
+
+- §3 rewritten. `sub_id` is always the workload, as a Simple Subject. `principal` moves out of the
+  Complex Subject into an additional Subject Member in the event payload (SSF §3.1.3), because SSF
+  §3.3.1 allows a Complex Subject to describe only one Subject Principal (see also SSF issue
+  [#372](https://github.com/openid/sharedsignals/issues/372)). The Complex Subject conformance
+  rules are removed. A Receiver that cannot match `principal` still applies a tightening event.
+  Examples in §4.1–§4.3 updated.
+- `mandate_id` is now REQUIRED on `mandate-revoked`, `mandate-suspended`, `mandate-resumed` and
+  `mandate-violation-detected`, and `previous_mandate_id` on `mandate-rotated`. A workload can hold
+  several mandates, so an event naming only the workload did not say which one had changed.
+- New §1.6, Transmitters and Receivers: the Transmitter is the authority that issued the mandate,
+  which is not necessarily the party that built or runs the agent.
+- §1.3: *mission* as used by AAuth, and *grant*.
+- §1.4: evidence and verdict formats; account recovery events. Reference to revocation closure
+  removed here and in §5.10.
+- `mandate-violation-detected`: new OPTIONAL `evidence_ref`.
+- Open Questions: one violation event or two; digest encoding; location of `principal`.
 
 **28 November 2026 — externally ordered changes**
 
