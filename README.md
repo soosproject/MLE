@@ -67,8 +67,8 @@ Three things make this worse than it sounds at first:
 - **Irreversibility.** Session revocation for a human is usually about locking someone out.
   Mandate revocation for an agent is often about stopping an action that cannot be undone — a
   contract about to be signed, a payment about to be sent, a resource about to be deleted. The
-  urgency is qualitatively different, and the signal needs to reach the agent (or whatever's
-  about to act on its behalf) before the irreversible step, not after.
+  urgency is qualitatively different, and the signal needs to reach whoever is about to accept the
+  agent's action before the irreversible step, not after.
 - **Independence from task state.** An agent's mission — what it's trying to accomplish — can be
   entirely unaffected by a mandate change and still need to stop. The agent isn't confused about
   its goal; it's no longer permitted to pursue it. This is a genuinely different kind of event
@@ -322,6 +322,11 @@ A Receiver MUST NOT apply an event to a mandate unless the event comes from a Tr
 Receiver has configured as authoritative for that mandate. A party that is not the issuing
 authority, such as a verifier or a relying party that observes misuse, reports to the issuing
 authority, which decides whether to change the mandate.
+
+**The agent is not a Receiver.** MLE informs the parties that rely on a mandate. How the agent
+itself is stopped is outside this profile: the platform that runs it may stop it directly, and
+agents that delegate to one another may pass on a revocation themselves, for example with
+[NANDAKUMAR-REVOCATION].
 
 ---
 
@@ -1597,7 +1602,8 @@ System Environment (WIMSE) Architecture", 2026,
   `mandate-violation-detected`, and `previous_mandate_id` on `mandate-rotated`. A workload can hold
   several mandates, so an event naming only the workload did not say which one had changed.
 - New §1.6, Transmitters and Receivers: the Transmitter is the authority that issued the mandate,
-  which is not necessarily the party that built or runs the agent.
+  which is not necessarily the party that built or runs the agent. The agent itself is not a
+  Receiver; the introduction is aligned with this.
 - §1.3: *mission* as used by AAuth, and *grant*.
 - §1.4: evidence and verdict formats; account recovery events. Reference to revocation closure
   removed here and in §5.10. AP2 description updated to v0.2 (open and closed Checkout and Payment
