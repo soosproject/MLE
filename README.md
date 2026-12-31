@@ -244,15 +244,20 @@ single delegated token, a Transmitter can name it in `mandate-revoked` with the 
 (§2.3). Whether MLE should adopt that subject format directly is an open question (§8).
 
 **Mandate formats.** Several efforts define what a mandate *contains*: the Agent Payments
-Protocol [AP2] defines Intent, Cart and Payment Mandates as signed verifiable credentials; a
+Protocol [AP2] defines Checkout and Payment Mandates as signed verifiable credentials; a
 problem statement on verifiable human mandates [YOSSIF-MANDATE] sets requirements for binding
 an agent's actions to constraints a human authorized; and deployments define their own signed
 mandate tokens. MLE is neutral among them. The working definition in §1.3 is functional only —
 a mandate is whatever standing grant of authority the issuing authority manages — and MLE
-carries a mandate's identifier and digest, never its schema. Note that "mandate" is used
-differently across these efforts: an AP2 Intent Mandate records what the user wants done (the
-"what" of §1.3) as well as the bounds within which the agent may act unattended (the "may"); it
-is the latter that MLE events concern.
+carries a mandate's identifier and digest, never its schema.
+
+Note that "mandate" is used differently across these efforts. In AP2 v0.2, an *open* mandate
+sets the limits within which an agent may act while the user is absent; it is a mandate in the
+sense used here. A *closed* mandate is bound to one transaction. Where the agent signs it under
+an open mandate, it corresponds to a credential issued under that mandate (§1.3). Where the user
+signs it directly, there is no standing grant, and MLE has nothing to signal. AP2 v0.2 recommends
+a short expiry for open mandates but does not define how one is revoked; MLE events could carry
+that change to the parties relying on it.
 
 **Evidence and verdict formats.** MLE reports what an issuing authority did to a mandate. Whether
 a particular action stayed within a mandate is a separate question, answered afterwards from
@@ -1489,7 +1494,8 @@ September 2026, <https://datatracker.ietf.org/doc/draft-hardt-oauth-aauth-protoc
 [YOSSIF-MANDATE] Yossif, M. K., "Problem Statement: Verifiable Human Mandates for Autonomous
 Agent Actions", draft-yossif-agent-mandate-problem (work in progress).
 
-[AP2] "Agent Payments Protocol (AP2)", <https://ap2-protocol.org/>.
+[AP2] "Agent Payments Protocol (AP2)", version 0.2, 28 April 2026,
+<https://ap2-protocol.org/ap2/specification/>.
 
 [NANDAKUMAR-REVOCATION] Nandakumar, S. and C. Jennings, "Security Events for Revocation of Agent
 Delegations", draft-nandakumar-oauth-delegation-revocation-00 (work in progress), November 2026,
@@ -1590,7 +1596,8 @@ System Environment (WIMSE) Architecture", 2026,
   which is not necessarily the party that built or runs the agent.
 - §1.3: *mission* as used by AAuth, and *grant*.
 - §1.4: evidence and verdict formats; account recovery events. Reference to revocation closure
-  removed here and in §5.10.
+  removed here and in §5.10. AP2 description updated to v0.2 (open and closed Checkout and Payment
+  Mandates).
 - `mandate-violation-detected`: new OPTIONAL `evidence_ref`.
 - Open Questions: one violation event or two; digest encoding; location of `principal`.
 
