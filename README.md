@@ -2,6 +2,8 @@
 
 **A proposed Shared Signals Framework (SSF) profile — companion to, not an extension of, WISE**
 
+**New here?** Start with the [short explainer and demo](https://tomsatogh.github.io/agent-suspension-framework/).
+
 **Author:** T. Sato, MyAuberge K.K.
 **Date:** 27 August 2026; revised 14 October 2026 (aligned to WISE `-03`; disclosure control;
 suspension), 19 November 2026 (relationship to OAuth, RAR and Transactional Access Tokens),
@@ -62,8 +64,8 @@ Three things make this worse than it sounds at first:
 
 - **Delegation.** A real agentic deployment isn't one agent — it's a chain. A negotiating agent
   may spawn a research sub-agent, which may spawn a pricing-lookup sub-agent. If the root mandate
-  is withdrawn, every descendant mandate in that chain needs to know, not just the agent at the
-  top. A credential-level signal has no concept of this; a mandate needs to.
+  is withdrawn, every party relying on any mandate in that chain needs to know, not just those
+  dealing with the agent at the top. A credential-level signal has no concept of this; a mandate needs to.
 - **Irreversibility.** Session revocation for a human is usually about locking someone out.
   Mandate revocation for an agent is often about stopping an action that cannot be undone — a
   contract about to be signed, a payment about to be sent, a resource about to be deleted. The
@@ -318,10 +320,27 @@ that needs to track it (`internal`).
 | A consumer's shopping agent orders from a merchant | The service where the consumer granted the mandate | The merchant, and its payment provider |
 | An agent delegates to a sub-agent at another company | Each company's authority, for the mandates it issued | The other company, and any service either agent uses |
 
-A Receiver MUST NOT apply an event to a mandate unless the event comes from a Transmitter the
-Receiver has configured as authoritative for that mandate. A party that is not the issuing
-authority, such as a verifier or a relying party that observes misuse, reports to the issuing
-authority, which decides whether to change the mandate.
+**Who can change a mandate.** A Receiver MUST NOT apply an event to a mandate unless it comes from:
+
+- the Transmitter the Receiver has configured as authoritative for that mandate; or
+- for a revocation or suspension, the Transmitter authoritative for a mandate it descends from,
+  even where another organization issued the descendant.
+
+The second case follows from delegation: a child mandate has no authority beyond what its parent
+gave it, so it does not outlive the parent. For example, company A authorizes its agent, which
+delegates to an agent of company B under a mandate B issues, and B's agent places an order with a
+supplier. When A revokes its mandate, the supplier stops accepting B's agent for that work, without
+waiting for B.
+
+Two limits apply. A's Transmitter affects only mandates that descend from A's own, never B's other
+mandates, and it can lift only suspensions it placed. And the Receiver has to know of the descent,
+for example because it verified the delegation chain when it accepted the agent. A Receiver that
+does not know it cannot act on A's event, so an authority that issues a child of another
+authority's mandate SHOULD receive events about the parent and MUST signal the consequences for the
+child when the parent is revoked or suspended.
+
+A party that is not an issuing authority, such as a verifier or a relying party that observes
+misuse, reports to the issuing authority, which decides whether to change the mandate.
 
 **The agent is not a Receiver.** MLE informs the parties that rely on a mandate. How the agent
 itself is stopped is outside this profile: the platform that runs it may stop it directly, and
@@ -467,9 +486,9 @@ principal but not identify them:
 the workload. It is the subject because it is what a Receiver adds to its stream. The mandate is
 what changed. Events that replace, revoke, suspend or resume a mandate, or report its violation,
 always name it in the event payload, with `mandate_id` or `previous_mandate_id`. A workload can
-hold many mandates, so a Receiver MUST apply an event to the mandate it names, and to that
-mandate's descendants where the event is a cascade, and MUST NOT apply it to the workload's other
-mandates.
+hold many mandates, so a Receiver MUST apply an event to the mandate it names, and, for a
+revocation or suspension, to the descendants of that mandate it knows of (§1.6). It MUST NOT apply
+the event to the workload's other mandates.
 
 **Receiver processing:**
 
@@ -574,7 +593,8 @@ Signals that a new mandate was issued to a workload by a principal.
 
 - **`principal`** — REQUIRED. The principal who granted the mandate (§3).
 - **`mandate_type`** — REQUIRED. `root` or `child`.
-- **`mandate_id`** — OPTIONAL. Identifier for the mandate (e.g. a JWT `jti` value).
+- **`mandate_id`** — REQUIRED. Identifier for the mandate (e.g. a JWT `jti` value). Later events
+  about this mandate name it with the same value.
 - **`parent_mandate_id`** — OPTIONAL. Identifier of the parent mandate, if `mandate_type` is
   `child`.
 - **`scope_ref`** — OPTIONAL. URI from which an authorized Receiver can obtain the authoritative
@@ -618,7 +638,7 @@ authority; a credential issued at execution time is what actually gets presented
 
 **Attributes:**
 
-- **`mandate_id`** — OPTIONAL. Identifier of the mandate being executed.
+- **`mandate_id`** — REQUIRED. Identifier of the mandate being executed.
 - **`credential_type`** — REQUIRED. The type of credential issued as a result of execution.
   Possible values:
   - `opaque` — an opaque token.
@@ -730,6 +750,8 @@ never has to reason about a mandate whose meaning shifted under the same identif
   checking it against `scope_digest` where present. See §5.9.
 
 **Notes:**
+- Mandates that descended from the previous mandate descend from its successor, so a later
+  revocation or suspension of the successor reaches them (§1.6).
 - A Receiver that misses a timely rotation signal should treat the mandate's validity as
   *unknown*, not equivalent to revoked, and may request current status out-of-band.
 - Where an active session runs under the mandate being rotated, that session is expected to be
@@ -747,7 +769,8 @@ workload's underlying credential remains valid.
 **Attributes:**
 
 - **`mandate_id`** — REQUIRED. The mandate this event concerns (§3).
-- **`revocation_type`** — REQUIRED. `direct` or `cascade`.
+- **`revocation_type`** — REQUIRED. `direct` when the named mandate was itself revoked; `cascade`
+  when it ended because an ancestor was revoked.
 - **`cascade_root_mandate_id`** — REQUIRED when `revocation_type` is `cascade`. The `mandate_id`
   of the directly-revoked ancestor mandate.
 - **`reason`** — OPTIONAL. `principal_revoked`, `scope_violation`, `constitutional_violation`,
@@ -780,8 +803,7 @@ workload's underlying credential remains valid.
   "events": {
     "https://schemas.openid.net/secevent/mandate/event-type/mandate-revoked": {
       "mandate_id": "mandate-2026-q3-0092",
-      "revocation_type": "cascade",
-      "cascade_root_mandate_id": "mandate-2026-q3-0091",
+      "revocation_type": "direct",
       "reason": "principal_revoked",
       "reason_admin": { "en": "Q3 procurement budget reduced; vendor negotiation halted" },
       "event_timestamp": 1700000000
@@ -791,15 +813,16 @@ workload's underlying credential remains valid.
 ```
 
 **Notes:**
-- `revocation_type: cascade` is where cascade-revocation semantics enter the event model — a
-  Receiver seeing this value treats every descendant mandate as revoked, not just the named one.
+- Revoking a mandate ends every mandate that descends from it. A Receiver treats every descendant
+  it knows of as revoked, whichever `revocation_type` the event carries and whoever issued the
+  descendant (§1.6). `revocation_type` says why the named mandate ended.
 - Structurally analogous to `credential-revoked` in WISE — the strongest, most directly
   comparable event in this profile.
 - A `compromise`-reasoned revocation triggers immediate Receiver action without waiting for
   confirmation, per §5.4.
-- A cascade produces one event per affected mandate; all of them SHOULD carry the same SET `txn`
-  (§2.3), and a Transmitter SHOULD emit them only once the whole cascade is committed, so a
-  Receiver never sees a revoked root with apparently-live descendants.
+- A Transmitter sends one event per affected mandate that it issued: `direct` for the mandate
+  revoked, `cascade` for each descendant. All of them SHOULD carry the same SET `txn` (§2.3), and
+  a Transmitter SHOULD emit them only once the whole cascade is committed, so a Receiver never sees a revoked root with apparently-live descendants.
 - `mandate-revoked` is never scheduled: `effective_at` (§2.2) can only place the revocation at
   or before the SET's `iat`. A planned end of authority is expressed by shortening the mandate's
   `expiry` (§4.5), which can still be reversed; a revocation cannot (§5.8).
@@ -895,7 +918,7 @@ system stops accepting counter-offers at once.
 
 - A suspension is a tightening signal (§5.9). From `effective_at`, or immediately if absent, the
   Receiver MUST stop accepting actions, proposals, or credentials presented under the mandate
-  and, for `suspension_type: cascade`, under every descendant mandate.
+  and under every descendant of it that the Receiver knows of (§1.6).
 - A Receiver holding an in-progress transaction under the mandate — a pending countersignature,
   an authorized-but-unsettled payment, a queued irreversible operation — SHOULD NOT let it
   complete while the suspension lasts, as for compromise response (§5.4). It SHOULD hold the transaction rather than abort it where
@@ -954,7 +977,8 @@ not extend the mandate's validity. It is the counterpart of WISE's `workload-ena
 **Processing:**
 
 - `mandate-resumed` is a relaxing signal (§5.9). It lifts only the suspension it names; it
-  never lifts a different suspension and never restores a revoked or expired mandate.
+  never lifts a different suspension and never restores a revoked or expired mandate. Descendants
+  that the Receiver stopped only because of that suspension (§1.6) are released with it.
 - When the lifted suspension's `reason` was `reported_compromise` or `external_order`, the
   Receiver MUST NOT resume acceptance on the strength of this event alone. It MUST first confirm the mandate's current
   status with the issuing authority through an authenticated channel — for example the
@@ -962,6 +986,10 @@ not extend the mandate's validity. It is the counterpart of WISE's `workload-ena
   suspensions and revocation alongside the artifact. For other reasons the Receiver SHOULD
   confirm in the same way, and MAY resume on the event alone when its stream from the
   Transmitter is configured as authoritative for this mandate's status.
+- Where a key that signs for the issuing authority is itself reported as compromised, neither the
+  resumption nor the confirmation of status can rest on that key, or on a key vouched for only by
+  it. The Receiver MUST keep the mandate suspended until it confirms the status with a key whose
+  trust was established independently of the compromised one.
 - Until resumption takes effect, the mandate remains suspended; a failure to confirm leaves it
   suspended, never resumed.
 
@@ -1219,7 +1247,7 @@ whatever mechanism actually issues the mandate. A Receiver MUST NOT treat receip
 `mandate-granted` event, by itself, as evidence that the granted scope is properly bounded
 relative to its parent. This is a named external dependency, not a silent assumption.
 
-**Where this profile does help:** `mandate-revoked`'s `revocation_type: cascade` gives a Receiver
+**Where this profile does help:** `mandate-revoked` gives a Receiver
 a live, push-based signal that a parent mandate was revoked, rather than requiring it to
 re-derive current status from a possibly-stale, previously-recorded delegation-chain entry. This
 is a real strength relative to chain-only verification.
@@ -1235,9 +1263,9 @@ an active workload — an unbounded or malicious event volume from a compromised
 plausible resource exhaustion vector against a Receiver processing every event. Receivers SHOULD
 apply rate limiting independent of any single event's validity.
 
-For `mandate-revoked` with `revocation_type: cascade`, a Receiver that walks descendant mandates
-in response SHOULD perform this cheaply-checkable field comparison before any expensive lookup or
-policy evaluation.
+A Receiver that walks descendant mandates in response to a revocation or suspension SHOULD first
+check cheaply that the event comes from an authority entitled to stop them (§1.6), before any
+expensive lookup or policy evaluation.
 
 ### 5.4. Compromise Response
 
@@ -1248,7 +1276,7 @@ Upon receiving any MLE event that carries a `reason` of `compromise` — regardl
 including event types defined by future revisions of this profile — a Receiver SHOULD take
 immediate action appropriate to the **affected mandate** without waiting for additional
 confirmation: stop accepting actions, proposals, or credentials presented under that mandate
-and, for `revocation_type: cascade`, under every descendant mandate.
+and under every descendant mandate it knows of.
 
 The affected object is the mandate, not the workload. An MLE compromise signal does not by itself
 indicate that the workload's credential is compromised, and a Receiver SHOULD NOT reject the
@@ -1304,6 +1332,11 @@ verification, human authorization where applicable) that would need to be combin
 - A Receiver that misses a `mandate-rotated` signal MUST NOT collapse the resulting indeterminate
   status into "valid" — treat as unknown, per §4.5's Notes. Stated here again because this is the
   single most likely failure mode for a Receiver implementing this profile.
+- MLE cannot report that the issuing authority itself has ceased to operate, or that a principal
+  has ceased to exist without the issuing authority learning of it: there is nobody left to send
+  the event, or nobody who knows. Transmitters SHOULD set an `expiry` on mandates so that authority
+  ends without a signal. A Receiver that cannot confirm a mandate's status SHOULD NOT accept an
+  action it cannot readily reverse under that mandate.
 
 ### 5.8. Ordering of State Changes
 
@@ -1523,6 +1556,9 @@ System Environment (WIMSE) Architecture", 2026,
 
 ## 8. Open Questions for the Working Group
 
+- **Narrowing and descendants** — when a parent mandate is narrowed (§4.5), a child mandate may
+  exceed what is left. Should the Receiver apply the narrower limit to the child at once, or wait
+  for the child's issuing authority to signal it?
 - **One violation event or two** — `mandate-violation-detected` (§4.9) and the
   `action-outside-authority` event of [AMEP-EVENTS] overlap: both can say that an action followed
   the end of its authority. Candidate splits: (a) keep one event, defined here, for both the
@@ -1598,18 +1634,23 @@ System Environment (WIMSE) Architecture", 2026,
   [#372](https://github.com/openid/sharedsignals/issues/372)). The Complex Subject conformance
   rules are removed. A Receiver that cannot match `principal` still applies a tightening event.
   Examples in §4.1–§4.3 updated.
-- `mandate_id` is now REQUIRED on `mandate-revoked`, `mandate-suspended`, `mandate-resumed` and
+- `mandate_id` is now REQUIRED on `mandate-granted`, `mandate-executed`, `mandate-revoked`, `mandate-suspended`, `mandate-resumed` and
   `mandate-violation-detected`, and `previous_mandate_id` on `mandate-rotated`. A workload can hold
   several mandates, so an event naming only the workload did not say which one had changed.
 - New §1.6, Transmitters and Receivers: the Transmitter is the authority that issued the mandate,
   which is not necessarily the party that built or runs the agent. The agent itself is not a
-  Receiver; the introduction is aligned with this.
+  Receiver; the introduction is aligned with this. Revoking or suspending a mandate also stops its
+  descendants issued by other organizations, whichever `revocation_type` or `suspension_type` the
+  event carries; both values are now defined.
 - §1.3: *mission* as used by AAuth, and *grant*.
 - §1.4: evidence and verdict formats; account recovery events. Reference to revocation closure
   removed here and in §5.10. AP2 description updated to v0.2 (open and closed Checkout and Payment
   Mandates). [NANDAKUMAR-REVOCATION] updated to -01, which can also revoke a whole grant.
 - `mandate-violation-detected`: new OPTIONAL `evidence_ref`.
-- Open Questions: one violation event or two; digest encoding; location of `principal`;
+- §4.5: descendants of a replaced mandate belong to its successor. §4.6: example corrected to a
+  direct revocation. §4.8: resumption cannot rest on a key reported as
+  compromised. §5.7: an issuing authority or principal that no longer exists.
+- Open Questions: narrowing and descendants; one violation event or two; digest encoding; location of `principal`;
   naming token-based mandates (replaces token-chain subjects).
 
 **28 November 2026 — externally ordered changes**
