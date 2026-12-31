@@ -232,16 +232,20 @@ defined place to confirm status (§4.8). A deployment can use a status list as t
 channel.
 
 **Delegation-revocation events and per-action approval.** A proposal for OAuth
-[NANDAKUMAR-REVOCATION] defines a `delegation-revoked` SET whose subject is a single delegated
-*token*, identified by its `iss` and `jti`. Each holder relays the event to the holders of tokens
-it issued, and verifiers check chain status as a backstop. Its companion [PACE-AUTHZ] issues
-single-use approval tokens for one approved action, described as a RAR `agent_action`. The two
-efforts overlap with MLE on cascade revocation but differ in what they name. They name a token
-chain; MLE names the standing grant from which tokens are minted. They also define no
-suspension, resumption, rotation or disclosure classes. Where a mandate is itself carried as a
-single delegated token, a Transmitter can name it in `mandate-revoked` with the same (`iss`,
-`jti`) pair it would use in `delegation-revoked`, and both events SHOULD share a SET `txn`
-(§2.3). Whether MLE should adopt that subject format directly is an open question (§8).
+[NANDAKUMAR-REVOCATION] defines a `delegation-revoked` SET that names either one delegated
+token, by `iss` and `jti`, or a whole delegation grant, by an identifier (`dlg_id`) carried in
+every token derived from it. Either form also covers all descendants. Holders relay the event
+to the holders of tokens they issued, and verifiers check chain status as a backstop. A related
+draft [PACE-AUTHZ] defines single-use approval tokens for one approved action, described as a RAR
+`agent_action`.
+
+The first proposal overlaps with `mandate-revoked`: both can end a standing grant and everything
+delegated from it. The difference is scope. `delegation-revoked` signals only the end of a
+delegation. MLE also signals its request, grant, use, narrowing, suspension and resumption, and
+identifies each child mandate separately. Where a root mandate is carried in tokens that have a
+`dlg_id`, a Transmitter SHOULD use that value as the `mandate_id`. Where both events are sent for
+one revocation, they SHOULD share a SET `txn` (§2.3). How MLE should name a mandate carried as a
+single token is an open question (§8).
 
 **Mandate formats.** Several efforts define what a mandate *contains*: the Agent Payments
 Protocol [AP2] defines Checkout and Payment Mandates as signed verifiable credentials; a
@@ -1498,7 +1502,7 @@ Agent Actions", draft-yossif-agent-mandate-problem (work in progress).
 <https://ap2-protocol.org/ap2/specification/>.
 
 [NANDAKUMAR-REVOCATION] Nandakumar, S. and C. Jennings, "Security Events for Revocation of Agent
-Delegations", draft-nandakumar-oauth-delegation-revocation-00 (work in progress), November 2026,
+Delegations", draft-nandakumar-oauth-delegation-revocation-01 (work in progress), 28 November 2026,
 <https://datatracker.ietf.org/doc/draft-nandakumar-oauth-delegation-revocation/>.
 
 [PACE-AUTHZ] Nandakumar, S. and C. Jennings, "PACE Authorization: Delegation and Action
@@ -1544,10 +1548,11 @@ System Environment (WIMSE) Architecture", 2026,
   separate "MLE Event Types" registry under the `/secevent/mandate/` base URI, using the same
   registration policy and expert criteria as WISE's. Is that the right call, or is a shared
   registry with distinct prefixes preferable?
-- **Token-chain subjects** — [NANDAKUMAR-REVOCATION] identifies a delegated token by a
-  `delegation` subject format (`iss`, `jti`). Should MLE accept that format as the Simple Subject
-  of `mandate-revoked` when a mandate is carried as a single token, so that one revocation
-  can be expressed consistently in both vocabularies?
+- **Naming token-based mandates** — [NANDAKUMAR-REVOCATION] identifies a delegated token by `iss`
+  and `jti`, and a delegation grant by `dlg_id`. `mandate_id` is a single string, so it can hold a
+  `dlg_id` but not the token pair. Since `sub_id` is always the workload (§3), should the event
+  payload have an optional member for the token pair, so that one revocation can be expressed
+  consistently in both vocabularies?
 - **Failed rotation** — WISE `-04` gives `credential-rotated` a REQUIRED `status`
   (`succeeded`/`failed`). Should `mandate-rotated` report a failed renewal the same way, or is a
   failed renewal simply the absence of a successor before `expiry`?
@@ -1597,9 +1602,11 @@ System Environment (WIMSE) Architecture", 2026,
 - §1.3: *mission* as used by AAuth, and *grant*.
 - §1.4: evidence and verdict formats; account recovery events. Reference to revocation closure
   removed here and in §5.10. AP2 description updated to v0.2 (open and closed Checkout and Payment
-  Mandates).
+  Mandates). [NANDAKUMAR-REVOCATION] updated to -01, which can also revoke a whole grant; its
+  `dlg_id` SHOULD be used as `mandate_id` where present.
 - `mandate-violation-detected`: new OPTIONAL `evidence_ref`.
-- Open Questions: one violation event or two; digest encoding; location of `principal`.
+- Open Questions: one violation event or two; digest encoding; location of `principal`;
+  naming token-based mandates (replaces token-chain subjects).
 
 **28 November 2026 — externally ordered changes**
 
