@@ -2,7 +2,7 @@
 
 **A proposed Shared Signals Framework (SSF) profile — companion to, not an extension of, WISE**
 
-**New here?** Start with the [short explainer and demo](https://tomsatogh.github.io/agent-suspension-framework/).
+**New here?** Start with the [short explainer and demo](https://soosproject.com/frameworks/suspension/).
 
 **Author:** T. Sato, MyAuberge K.K.
 **Date:** 27 August 2026; revised 14 October 2026 (aligned to WISE `-03`; disclosure control;
