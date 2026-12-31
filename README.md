@@ -754,10 +754,11 @@ never has to reason about a mandate whose meaning shifted under the same identif
   revocation or suspension of the successor reaches them (§1.6).
 - A Receiver that misses a timely rotation signal should treat the mandate's validity as
   *unknown*, not equivalent to revoked, and may request current status out-of-band.
-- Where an active session runs under the mandate being rotated, that session is expected to be
-  torn down as part of the rotation, using whatever session-management mechanism the deployment
-  runs internally. This profile does not surface that session-level detail; `mandate-rotated` is
-  the complete public signal.
+- A session that runs under the previous mandate continues only under the successor, once the
+  previous mandate is no longer acceptable. Whether the session is restarted for this is up to the
+  deployment. After a `narrowed` rotation it MUST NOT go on using authority that the successor does
+  not grant. This profile does not surface that session-level detail; `mandate-rotated` is the
+  complete public signal.
 
 ### 4.6. mandate-revoked
 
@@ -775,8 +776,9 @@ workload's underlying credential remains valid.
   of the directly-revoked ancestor mandate.
 - **`reason`** — OPTIONAL. `principal_revoked`, `scope_violation`, `constitutional_violation`,
   `irreversible_threshold`, `compromise`, `non_response`, `deadlock`, `scheduled_rotation`,
-  `operator_override`. Additional values MAY be defined by profiling specifications or private
-  agreement — this list is expected to evolve through working-group discussion.
+  `operator_override`, `external_order`. Additional values MAY be defined by profiling
+  specifications or private agreement — this list is expected to evolve through working-group
+  discussion.
   - `scheduled_rotation` — the mandate is retired under a planned rotation or maintenance
     schedule. Where a successor mandate replaces it, the Transmitter SHOULD send
     `mandate-rotated` (§4.5) instead; this value is for retirement without a successor at that
@@ -1647,8 +1649,9 @@ System Environment (WIMSE) Architecture", 2026,
   removed here and in §5.10. AP2 description updated to v0.2 (open and closed Checkout and Payment
   Mandates). [NANDAKUMAR-REVOCATION] updated to -01, which can also revoke a whole grant.
 - `mandate-violation-detected`: new OPTIONAL `evidence_ref`.
-- §4.5: descendants of a replaced mandate belong to its successor. §4.6: example corrected to a
-  direct revocation. §4.8: resumption cannot rest on a key reported as
+- §4.5: descendants of a replaced mandate belong to its successor; a running session can continue
+  under the successor. §4.6: example corrected to a direct revocation; `external_order` added to
+  the list of reasons. §4.8: resumption cannot rest on a key reported as
   compromised. §5.7: an issuing authority or principal that no longer exists.
 - Open Questions: narrowing and descendants; one violation event or two; digest encoding; location of `principal`;
   naming token-based mandates (replaces token-chain subjects).
